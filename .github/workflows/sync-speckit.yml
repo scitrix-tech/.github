@@ -1,11 +1,9 @@
 name: Sync Spec-Kit to Repos
 
+# Legacy: copies the pre-v1 spec-kit layout (.claude/commands) and would fail
+# on spec-kit >= 1.0. Manual only until it runs the specify CLI per repo.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.specify/**'
-      - '.claude/commands/speckit.*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read

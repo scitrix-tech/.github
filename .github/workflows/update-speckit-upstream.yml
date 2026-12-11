@@ -1,5 +1,7 @@
 name: Update Spec-Kit from Upstream
 
+# Legacy: maps upstream files into the pre-v1 layout; spec-kit >= 1.0 generates
+# skills with the specify CLI instead (see CLAUDE.md, Spec-Kit CI Workflows).
 on:
   workflow_dispatch:
     inputs:

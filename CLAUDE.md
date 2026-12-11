@@ -315,7 +315,9 @@ Releases are automated via `release-tag-template.yml`. Each deployable repo has 
 
 [Spec-kit](https://github.com/github/spec-kit) provides a structured workflow for defining features as specifications before implementation. Specs live **in the feature branch** and are reviewed before code is written (shift-left review).
 
-**Integration scope**: All repos (backend, mia, website, kb) + workspace root (cross-repo specs).
+**Integration scope**: backend, mia, website, kb, qnmr, sdbs-scrapper, template (and the workspace root for local cross-repo drafts).
+
+**Version**: spec-kit **v1.5.0**, Claude Code integration (skills), `git` extension, and the org preset `scitrix-org` (source: `presets/scitrix-org/` in this repo). The version in use is recorded in each repo's `.specify/init-options.json` (`speckit_version`).
 
 ### Workflow
 
@@ -334,7 +336,9 @@ The constitution uses an **inheritance model** with two files per repo:
 - **`org-constitution.md`**: Org-wide principles (synced from `.github` repo via CI, read-only)
 - **`constitution.md`**: Repo-specific principles (editable, extends org constitution)
 
-The org constitution lives in the `.github` repo at `.specify/memory/constitution.md` and is the authoritative source. CI syncs it to all repos as `org-constitution.md`. Each repo adds its own conventions in `constitution.md`.
+The org constitution lives in the `.github` repo at `.specify/memory/constitution.md` and is the authoritative source, copied to each repo as `org-constitution.md`. Each repo adds its own conventions in `constitution.md`.
+
+Upstream spec-kit only reads `constitution.md`, so the `scitrix-org` preset prepends the inheritance rule to `/speckit-plan`, `/speckit-analyze` and `/speckit-constitution`, and the spec approval gate to `/speckit-implement`. Org customizations go in that preset, never in the generated skill files (upgrades recompose them).
 
 ### When Specs ARE Required
 
@@ -354,19 +358,19 @@ The org constitution lives in the `.github` repo at `.specify/memory/constitutio
 
 ### Single-Repo Spec Pattern
 
-For features within a single repo, specs live in the repo at `specs/###-feature-name/`. The `/speckit.specify` command creates the branch and spec directory automatically.
+For features within a single repo, specs live in the repo at `specs/###-feature-name/`. The `/speckit-specify` skill creates the branch (via the `git` extension) and the spec directory automatically.
 
 ### Cross-Repo Spec Pattern
 
 For features that span multiple repos:
 
-1. **Spec lives at workspace root**: `specs/###-feature-name/`
+1. **Spec lives in the repo that leads the change** (usually mia, e.g. `mia/specs/043-zitadel-auth-migration/`), so it is versioned and reviewed by PR; the workspace root is not a git repository
 2. **Tasks are tagged per repo**: `[BACKEND]`, `[MIA]`, `[WEBSITE]`
 3. **Implementation order**: backend first -> `pnpm schema:update` in mia -> frontend implementation
 
 ### Branch Naming
 
-- Spec-required features: `###-feature-name` (created by `/speckit.specify`)
+- Spec-required features: `###-feature-name` (created by `/speckit-specify`)
 - Non-spec changes: `type/scope/description` (manual, GitFlow convention)
 
 ### Per-Repo Setup
@@ -377,12 +381,16 @@ Each repo that uses spec-kit has:
 <repo>/
   .specify/
     memory/
-      org-constitution.md   # Synced from .github repo (read-only)
+      org-constitution.md   # Copied from .github repo (read-only)
       constitution.md       # Repo-specific principles
     templates/              # Spec, plan, tasks templates
     scripts/bash/           # Feature creation and setup scripts
-  .claude/commands/
-    speckit.*.md            # 9 spec-kit commands
+    extensions/git/         # Branch creation and auto-commit hooks
+    presets/scitrix-org/    # Org customizations (installed copy)
+    integration.json        # Installed integrations (manifest-driven upgrades)
+    init-options.json       # speckit_version in use
+  .claude/skills/
+    speckit-*/SKILL.md      # Generated skills (core + git extension + preset layers)
   specs/                    # Feature specs (created per-feature)
 ```
 
@@ -390,32 +398,41 @@ Each repo that uses spec-kit has:
 
 ```bash
 # 1. Define the feature (creates branch + spec)
-/speckit.specify Add batch processing endpoint
+/speckit-specify Add batch processing endpoint
 
 # 2. Create the technical plan
-/speckit.plan
+/speckit-plan
 
 # 3. Break into tasks
-/speckit.tasks
+/speckit-tasks
 
 # 4. Push + open draft PR for spec review (shift-left)
 
 # 5. WAIT for at least one approving review on the spec PR
 
 # 6. After spec approval, implement
-/speckit.implement
+/speckit-implement
 ```
 
-> **Spec approval is a mandatory gate.** Do NOT run `/speckit.implement` until the spec PR has at least one approving review. Warn the user if they ask to skip this.
+> **Spec approval is a mandatory gate.** Do NOT run `/speckit-implement` until the spec PR has at least one approving review. Warn the user if they ask to skip this.
 
 ### Spec-Kit CI Workflows
 
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
-| `sync-speckit.yml` | Push to `main` (`.specify/**` or commands changed) | Propagates spec-kit files from `.github` to all repos via PRs |
-| `update-speckit-upstream.yml` | Manual (`workflow_dispatch`) | Pulls new spec-kit version from [upstream](https://github.com/github/spec-kit) into `.github` repo |
+| `sync-speckit.yml` | Manual only (legacy) | Copied the pre-v1 file layout to repos; disabled until it is rewritten to run the `specify` CLI |
+| `update-speckit-upstream.yml` | Manual only (legacy) | Copied upstream files into the pre-v1 layout; to be replaced by a version pin bump |
 
-**Upstream update flow**: Run `update-speckit-upstream.yml` with the desired version tag → review and merge the PR to `main` → `sync-speckit.yml` auto-propagates to all repos.
+**Upgrade flow (until the CLI-based sync exists)**: in each repo, on a `chore/speckit/upgrade-<version>` branch from `develop`:
+
+```bash
+sk() { uvx --from git+https://github.com/github/spec-kit.git@v<version> specify "$@"; }
+sk integration upgrade claude --force   # --force recomposes the scitrix-org preset layers
+sk extension update
+sk preset update scitrix-org --dev ../.github/presets/scitrix-org   # only if the preset changed
+```
+
+`sk integration status` reports the four preset-composed skills as modified; that is expected.
 
 ### Spec-Driven CI (Future Work)
 
@@ -513,7 +530,7 @@ All documentation MUST be in English. Existing Spanish-language documents (e.g.,
 
 | Doc Type | Location | Format |
 |----------|----------|--------|
-| Feature specs | `.specify/specs/<feature>/` | spec-kit format (spec.md, plan.md, tasks.md) |
+| Feature specs | `specs/<feature>/` | spec-kit format (spec.md, plan.md, tasks.md) |
 | Architecture Decision Records | `<repo>/docs/adrs/` | ADR format (see `backend/docs/adrs/README.md`) |
 | Architecture docs | `<repo>/docs/architecture/` | Markdown (see `mia/docs/architecture/auth-system.md`) |
 | API reference | Auto-generated from OpenAPI | FastAPI auto-docs at `/docs` |
@@ -536,9 +553,9 @@ Follow the format established in `backend/docs/adrs/`:
 ### 1. New Backend API Endpoint
 
 ```
-1. Write spec:        /speckit.specify (define user stories, acceptance scenarios)
-2. Plan:              /speckit.plan (data model, endpoint contract, error codes)
-3. Tasks:             /speckit.tasks (ordered implementation steps)
+1. Write spec:        /speckit-specify (define user stories, acceptance scenarios)
+2. Plan:              /speckit-plan (data model, endpoint contract, error codes)
+3. Tasks:             /speckit-tasks (ordered implementation steps)
 4. Implement backend: Create route, service, models in backend/
 5. Test:              poetry run pytest
 6. Deploy to testing: Merge to develop -> CI builds, pushes image, updates gitops -> ArgoCD deploys

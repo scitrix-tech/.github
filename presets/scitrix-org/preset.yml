@@ -1,0 +1,36 @@
+schema_version: "1.0"
+
+preset:
+  id: "scitrix-org"
+  name: "Scitrix org conventions"
+  version: "1.0.0"
+  description: "Org constitution inheritance and the spec approval gate before /speckit-implement."
+  author: "scitrix-tech"
+  repository: "https://github.com/scitrix-tech/.github"
+  license: "Proprietary"
+
+requires:
+  speckit_version: ">=1.5.0,<2"
+
+provides:
+  templates:
+    - type: "command"
+      name: "speckit.implement"
+      file: "commands/speckit.implement.md"
+      description: "Stop unless the spec PR has an approving review"
+      strategy: "prepend"
+    - type: "command"
+      name: "speckit.plan"
+      file: "commands/org-constitution.md"
+      description: "Read the org constitution before the repo constitution"
+      strategy: "prepend"
+    - type: "command"
+      name: "speckit.analyze"
+      file: "commands/org-constitution.md"
+      description: "Read the org constitution before the repo constitution"
+      strategy: "prepend"
+    - type: "command"
+      name: "speckit.constitution"
+      file: "commands/speckit.constitution.md"
+      description: "Edit only the repo constitution; the org one is synced"
+      strategy: "prepend"
